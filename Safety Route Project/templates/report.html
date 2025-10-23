@@ -219,33 +219,6 @@
                         </div>
                     </div>
                 </form>
-
-                <!-- Recent Reports (Optional Display) -->
-                <div class="mt-5">
-                    <h4 class="mb-3">
-                        <i class="fas fa-chart-line me-2 text-info"></i>Community Safety Status
-                    </h4>
-                    <div class="row">
-                        <div class="col-md-4">
-                            <div class="text-center p-3 bg-light rounded">
-                                <div class="h4 text-success">127</div>
-                                <small>Reports This Month</small>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="text-center p-3 bg-light rounded">
-                                <div class="h4 text-warning">23</div>
-                                <small>Areas Improved</small>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="text-center p-3 bg-light rounded">
-                                <div class="h4 text-info">8.5k</div>
-                                <small>Women Protected</small>
-                            </div>
-                        </div>
-                    </div>
-                </div>
             </div>
         </div>
     </div>
@@ -300,19 +273,48 @@
                 submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Submitting Report...';
                 submitBtn.disabled = true;
                 
-                // Simulate submission (replace with actual API call)
-                setTimeout(() => {
-                    alert('Thank you! Your incident report has been submitted successfully. Your report helps keep our community safer.');
-                    
-                    // Reset form
-                    this.reset();
-                    document.querySelectorAll('.incident-type').forEach(el => el.classList.remove('selected'));
-                    document.getElementById('incidentDate').valueAsDate = new Date();
+                // Submit to Flask API
+                const jsonData = {
+                    incident_type: document.getElementById('selectedIncidentType').value,
+                    severity: document.querySelector('input[name="severity"]:checked')?.value,
+                    location: document.getElementById('locationInput').value,
+                    incident_date: document.getElementById('incidentDate').value,
+                    incident_time: document.getElementById('incidentTime').value,
+                    anonymous: document.getElementById('anonymousReport').checked,
+                    description: document.getElementById('description').value,
+                    reporter_name: document.getElementById('reporterName')?.value,
+                    reporter_phone: document.getElementById('reporterPhone')?.value
+                };
+
+                fetch('/api/submit-report', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(jsonData)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        alert(data.message);
+                        // Reset form
+                        document.getElementById('incidentForm').reset();
+                        document.querySelectorAll('.incident-type').forEach(el => el.classList.remove('selected'));
+                        document.getElementById('incidentDate').valueAsDate = new Date();
+                    } else {
+                        alert('Error: ' + data.message);
+                    }
                     
                     // Reset button
                     submitBtn.innerHTML = originalText;
                     submitBtn.disabled = false;
-                }, 2000);
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Network error occurred');
+                    submitBtn.innerHTML = originalText;
+                    submitBtn.disabled = false;
+                });
             });
         }
 

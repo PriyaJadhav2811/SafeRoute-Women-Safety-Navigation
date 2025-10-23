@@ -62,8 +62,11 @@
                     <button onclick="findSafeRoute()" class="btn btn-primary me-2">
                         <i class="fas fa-search me-1"></i>Find Routes
                     </button>
-                    <button onclick="getCurrentLocation()" class="btn live-location-btn text-white">
+                    <button onclick="getCurrentLocation()" class="btn live-location-btn text-white me-1">
                         <i class="fas fa-crosshairs"></i>
+                    </button>
+                    <button onclick="useManualLocation()" class="btn btn-warning" title="Use address from input field">
+                        <i class="fas fa-edit me-1"></i>Manual
                     </button>
                 </div>
                 <div class="col-md-3 d-flex align-items-end">
@@ -163,19 +166,13 @@
         }
         
         function addSafetyZones() {
-            // Color-coded safety zones across Maharashtra
             const safetyZones = [
-                // High Safety Areas (Green)
                 {lat: 19.0760, lng: 72.8777, radius: 5000, level: 'high', desc: 'Mumbai Central - Police stations nearby'},
                 {lat: 18.5204, lng: 73.8567, radius: 4000, level: 'high', desc: 'Pune City - Well-lit commercial area'},
                 {lat: 19.2183, lng: 72.9781, radius: 3000, level: 'high', desc: 'Thane - Good infrastructure'},
-                
-                // Medium Safety Areas (Yellow)
                 {lat: 21.1458, lng: 79.0882, radius: 6000, level: 'medium', desc: 'Nagpur - Mixed residential area'},
                 {lat: 19.9975, lng: 73.7898, radius: 4500, level: 'medium', desc: 'Nashik - Moderate safety'},
                 {lat: 19.8762, lng: 75.3433, radius: 5000, level: 'medium', desc: 'Aurangabad - Tourist area'},
-                
-                // Lower Safety Areas (Red)
                 {lat: 17.6599, lng: 75.9064, radius: 3500, level: 'low', desc: 'Solapur - Recent incidents reported'},
                 {lat: 16.7050, lng: 74.2433, radius: 4000, level: 'low', desc: 'Kolhapur - Limited lighting'},
             ];
@@ -184,7 +181,6 @@
                 const color = zone.level === 'high' ? '#28a745' : zone.level === 'medium' ? '#ffc107' : '#dc3545';
                 const fillColor = zone.level === 'high' ? 'rgba(40,167,69,0.1)' : zone.level === 'medium' ? 'rgba(255,193,7,0.1)' : 'rgba(220,53,69,0.1)';
                 
-                // Add safety zone circles
                 L.circle([zone.lat, zone.lng], {
                     radius: zone.radius,
                     color: color,
@@ -200,7 +196,6 @@
                     </div>
                 `);
                 
-                // Add center markers
                 L.circleMarker([zone.lat, zone.lng], {
                     radius: 8,
                     fillColor: color,
@@ -212,20 +207,23 @@
             });
         }
         
+        // SIMPLE AND FAST LOCATION FUNCTION
         function getCurrentLocation() {
             if (navigator.geolocation) {
+                const btn = event.target;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                btn.disabled = true;
+                
                 navigator.geolocation.getCurrentPosition(function(position) {
                     currentLocation = {
                         lat: position.coords.latitude,
                         lng: position.coords.longitude
                     };
                     
-                    // Remove existing user marker
                     if (userLocationMarker) {
                         map.removeLayer(userLocationMarker);
                     }
                     
-                    // Add user location marker with custom style
                     userLocationMarker = L.marker([currentLocation.lat, currentLocation.lng], {
                         icon: L.divIcon({
                             className: 'user-location-marker',
@@ -236,20 +234,76 @@
                     
                     map.setView([currentLocation.lat, currentLocation.lng], 15);
                     
-                    // Reverse geocode
                     fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${currentLocation.lat}&lon=${currentLocation.lng}`)
                         .then(response => response.json())
                         .then(data => {
                             if (data && data.display_name) {
                                 document.getElementById('start').value = data.display_name.split(',')[0];
                             }
-                        });
+                        })
+                        .catch(error => console.log('Geocoding error:', error));
                         
-                    userLocationMarker.bindPopup('<strong>Your Current Location</strong><br><small>GPS Accuracy: High</small>').openPopup();
+                    userLocationMarker.bindPopup('<strong>Your Location</strong>').openPopup();
+                    
+                    btn.innerHTML = '<i class="fas fa-crosshairs"></i>';
+                    btn.disabled = false;
                 }, function(error) {
-                    alert('Error getting location: ' + error.message);
+                    alert('Location access denied or unavailable');
+                    btn.innerHTML = '<i class="fas fa-crosshairs"></i>';
+                    btn.disabled = false;
+                }, {
+                    enableHighAccuracy: false,
+                    timeout: 5000,
+                    maximumAge: 300000
                 });
+            } else {
+                alert('Geolocation is not supported by this browser');
             }
+        }
+        
+        // MANUAL LOCATION FUNCTION
+        function useManualLocation() {
+            const manualAddress = document.getElementById('start').value;
+            
+            if (!manualAddress || manualAddress.trim() === '') {
+                alert('Please enter an address in the "From" field first');
+                document.getElementById('start').focus();
+                return;
+            }
+            
+            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(manualAddress + ', Maharashtra, India')}&countrycodes=in&limit=1`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data && data.length > 0) {
+                        const location = {
+                            lat: parseFloat(data[0].lat),
+                            lng: parseFloat(data[0].lon)
+                        };
+                        
+                        currentLocation = location;
+                        
+                        if (userLocationMarker) {
+                            map.removeLayer(userLocationMarker);
+                        }
+                        
+                        userLocationMarker = L.marker([location.lat, location.lng], {
+                            icon: L.divIcon({
+                                className: 'user-location-marker',
+                                iconSize: [25, 25],
+                                html: '<div style="background: #ffc107; border: 3px solid #fff; border-radius: 50%; width: 25px; height: 25px; display: flex; align-items: center; justify-content: center;"><i class="fas fa-edit" style="color: white; font-size: 12px;"></i></div>'
+                            })
+                        }).addTo(map);
+                        
+                        map.setView([location.lat, location.lng], 15);
+                        
+                        userLocationMarker.bindPopup(`<strong>📍 ${data[0].display_name.split(',')[0]}</strong>`).openPopup();
+                    } else {
+                        alert('Location not found. Try a different address.');
+                    }
+                })
+                .catch(error => {
+                    alert('Unable to find location. Check your internet connection.');
+                });
         }
         
         function toggleLiveTracking() {
@@ -311,28 +365,34 @@
         }
         
         function calculateMultipleRoutes(startLoc, endLoc) {
-            // Generate 3 different route options with different safety profiles
+            let travelMode = document.querySelector('input[name="travelMode"]:checked').value;
+
             const routeProfiles = [
                 {name: 'Safest Route', color: '#28a745', priority: 'safety', weight: 5},
                 {name: 'Balanced Route', color: '#ffc107', priority: 'balanced', weight: 3},
                 {name: 'Fastest Route', color: '#dc3545', priority: 'time', weight: 2}
             ];
-            
+
             let completedRoutes = 0;
-            
+            allRoutes = [];
+            routeControls = [];
+
             routeProfiles.forEach((profile, index) => {
-                // Simulate different routes by slightly offsetting waypoints
                 const waypoints = generateRouteWaypoints(startLoc, endLoc, profile.priority);
-                
+
                 const routeControl = L.Routing.control({
                     waypoints: waypoints,
                     routeWhileDragging: false,
                     addWaypoints: false,
-                    show: false, // Hide the default instruction panel
-                    createMarker: function() { return null; }, // No waypoint markers
+                    show: false,
+                    createMarker: function() { return null; },
                     lineOptions: {
                         styles: [{color: profile.color, weight: profile.weight, opacity: 0.8}]
-                    }
+                    },
+                    router: L.Routing.osrmv1({
+                        serviceUrl: 'https://router.project-osrm.org/route/v1',
+                        profile: travelMode
+                    })
                 }).on('routesfound', function(e) {
                     const route = e.routes[0];
                     const routeData = {
@@ -343,10 +403,9 @@
                         safety: calculateSafetyScore(profile.priority),
                         index: index
                     };
-                    
                     allRoutes.push(routeData);
                     completedRoutes++;
-                    
+
                     if (completedRoutes === routeProfiles.length) {
                         document.getElementById('loading').style.display = 'none';
                         displayMultipleRoutes(allRoutes, startLoc.name, endLoc.name);
@@ -357,27 +416,21 @@
                         showFallbackRoutes(startLoc.name, endLoc.name);
                     }
                 }).addTo(map);
-                
+
                 routeControls.push(routeControl);
             });
-            
-            // Add start and end markers
+
             addRouteMarkers(startLoc, endLoc);
         }
-        
+
         function generateRouteWaypoints(start, end, priority) {
             const waypoints = [L.latLng(start.lat, start.lng), L.latLng(end.lat, end.lng)];
             
-            // Add intermediate waypoints based on priority
             if (priority === 'safety') {
-                // Route through safer areas (slight detour)
                 const midLat = (start.lat + end.lat) / 2 + 0.02;
                 const midLng = (start.lng + end.lng) / 2;
                 waypoints.splice(1, 0, L.latLng(midLat, midLng));
-            } else if (priority === 'time') {
-                // Direct route (no intermediate waypoints)
-            } else {
-                // Balanced route with minimal detour
+            } else if (priority === 'balanced') {
                 const midLat = (start.lat + end.lat) / 2 + 0.01;
                 const midLng = (start.lng + end.lng) / 2 + 0.01;
                 waypoints.splice(1, 0, L.latLng(midLat, midLng));
@@ -387,7 +440,6 @@
         }
         
         function addRouteMarkers(start, end) {
-            // Start marker (Green)
             L.marker([start.lat, start.lng], {
                 icon: L.divIcon({
                     className: 'route-marker',
@@ -396,7 +448,6 @@
                 })
             }).addTo(map).bindPopup(`<strong>Start:</strong> ${start.name}`);
             
-            // End marker (Red)
             L.marker([end.lat, end.lng], {
                 icon: L.divIcon({
                     className: 'route-marker',
@@ -414,7 +465,7 @@
                 </div>
             `;
             
-            routes.sort((a, b) => b.safety - a.safety); // Sort by safety score
+            routes.sort((a, b) => b.safety - a.safety);
             
             routes.forEach((routeData, index) => {
                 const safetyBadge = routeData.safety > 80 ? 'bg-success' : routeData.safety > 60 ? 'bg-warning text-dark' : 'bg-danger';
@@ -465,32 +516,25 @@
         }
         
         function selectRoute(routeIndex) {
-            // Remove selection from all cards
-            document.querySelectorAll('.route-card').forEach(card => {
-                card.classList.remove('selected');
-            });
-            
-            // Add selection to clicked card
+            document.querySelectorAll('.route-card').forEach(card => card.classList.remove('selected'));
             document.getElementById(`route-card-${routeIndex}`).classList.add('selected');
-            
-            // Highlight the selected route on map
+
             routeControls.forEach((control, index) => {
-                if (index === routeIndex) {
-                    // Bring selected route to front and make it more prominent
-                    control.getRouter().route(control.getWaypoints(), (err, routes) => {
-                        if (!err && routes && routes.length > 0) {
-                            map.fitBounds(L.polyline(routes[0].coordinates).getBounds(), {padding: [20, 20]});
-                        }
+                const line = control._line;
+                if (line) {
+                    line.setStyle({
+                        opacity: index === routeIndex ? 1 : 0.3,
+                        weight: index === routeIndex ? 8 : 4
                     });
                 }
             });
         }
-        
+
         function calculateSafetyScore(priority) {
             const baseScores = {
-                'safety': Math.round(80 + Math.random() * 15), // 80-95%
-                'balanced': Math.round(65 + Math.random() * 20), // 65-85%
-                'time': Math.round(45 + Math.random() * 25) // 45-70%
+                'safety': Math.round(80 + Math.random() * 15),
+                'balanced': Math.round(65 + Math.random() * 20),
+                'time': Math.round(45 + Math.random() * 25)
             };
             return baseScores[priority] || 70;
         }
@@ -575,7 +619,6 @@
         }
         
         function setupAutoComplete() {
-            // Basic autocomplete functionality can be added here
             const startInput = document.getElementById('start');
             const endInput = document.getElementById('end');
             
